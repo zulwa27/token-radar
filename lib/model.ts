@@ -135,6 +135,11 @@ export interface RadarRow {
   maturity_multiplier: number;
   chain_multiplier: number;
   implied_value_usd: number;
+  implied_tvl_mult: number;
+  farm_capital_usd: number;
+  farm_hold_days: number;
+  farm_gas_est: string;
+  farm_steps: FarmPlanStep[];
 }
 
 /** Live-token comparable benchmark kept strictly separate from pre-token rankings. */
@@ -339,10 +344,10 @@ export function scoreProtocol(
 }
 
 /** Infer chain-specific gas range from the protocol's primary chain (no protocol names hardcoded). */
-function gasProfileFor(chain: string): { setupGas: string; weeklyGas: string } {
+function gasProfileFor(chain: string): { setupGas: string; weeklyGas: string; totalEst: string } {
   const c = chain.toLowerCase();
-  if (c === 'ethereum') return { setupGas: '$6-$14 gas', weeklyGas: '$4-$9/wk gas' };
-  if (c === 'bitcoin') return { setupGas: '$3-$8 network fee', weeklyGas: '$2-$5/wk fee' };
+  if (c === 'ethereum') return { setupGas: '$6-$14 gas', weeklyGas: '$4-$9/wk gas', totalEst: '$28-$64 est. gas' };
+  if (c === 'bitcoin') return { setupGas: '$3-$8 network fee', weeklyGas: '$2-$5/wk fee', totalEst: '$14-$36 est. fee' };
   if (
     c.includes('solana') ||
     c.includes('sui') ||
@@ -351,9 +356,9 @@ function gasProfileFor(chain: string): { setupGas: string; weeklyGas: string } {
     c.includes('stellar') ||
     c.includes('ton')
   ) {
-    return { setupGas: '<$0.05 gas', weeklyGas: '<$0.05/wk gas' };
+    return { setupGas: '<$0.05 gas', weeklyGas: '<$0.05/wk gas', totalEst: '<$0.50 est. gas' };
   }
-  return { setupGas: '$0.10-$0.60 L2 gas', weeklyGas: '$0.10-$0.40/wk gas' };
+  return { setupGas: '$0.10-$0.60 L2 gas', weeklyGas: '$0.10-$0.40/wk gas', totalEst: '$1-$4 est. gas' };
 }
 
 function capitalTierFor(tvlUsd: number): number {
@@ -498,12 +503,22 @@ export function buildRadar(
 
   const scored = [...selected.values()].map(({ p, tier }) => {
     const metrics = scoreProtocol(p, snapshot.as_of, categoryComps, globalMedian, cfg);
-    return { p, tier, metrics };
+    const structuredSteps = buildFarmSteps(p, metrics.age);
+    const primaryChain = p.chains[0] ?? 'its primary chain';
+    return {
+      p,
+      tier,
+      metrics,
+      structuredSteps,
+      capital: capitalTierFor(p.tvl_usd),
+      holdDays: holdDaysFor(metrics.age),
+      gasEst: gasProfileFor(primaryChain).totalEst,
+    };
   });
 
   scored.sort((a, b) => b.metrics.implied - a.metrics.implied || cmpLex(a.p.slug, b.p.slug));
 
-  const board: BoardRow[] = scored.map(({ p, tier, metrics }, idx) => ({
+  const board: BoardRow[] = scored.map(({ p, tier, metrics, structuredSteps }, idx) => ({
     rank: idx + 1,
     slug: p.slug,
     name: p.name,
@@ -529,26 +544,31 @@ export function buildRadar(
       chain_multiplier: metrics.chainMult,
       age_days: metrics.age,
     },
-    farm_steps: buildFarmSteps(p, metrics.age).map(formatFarmStep),
+    farm_steps: structuredSteps.map(formatFarmStep),
   }));
 
-  const rows: RadarRow[] = board.map((r) => ({
-    rank: r.rank,
-    slug: r.slug,
-    name: r.name,
-    category: r.category,
-    chains: r.chains,
-    tvl_usd: r.tvl_usd,
-    change_7d: r.change_7d,
-    listed_at: r.listed_at,
-    age_days: r.age_days,
-    tier: r.tier,
-    category_mult: r.model.category_mult,
-    effective_tvl_usd: r.model.effective_tvl_usd,
-    growth_multiplier: r.model.growth_multiplier,
-    maturity_multiplier: r.model.maturity_multiplier,
-    chain_multiplier: r.model.chain_multiplier,
-    implied_value_usd: r.implied_value_usd,
+  const rows: RadarRow[] = scored.map(({ p, tier, metrics, structuredSteps, capital, holdDays, gasEst }, idx) => ({
+    rank: idx + 1,
+    slug: p.slug,
+    name: p.name,
+    category: p.category,
+    chains: p.chains,
+    tvl_usd: p.tvl_usd,
+    change_7d: p.change_7d,
+    listed_at: p.listed_at,
+    age_days: metrics.age,
+    tier,
+    category_mult: metrics.categoryMult,
+    effective_tvl_usd: metrics.effectiveTvl,
+    growth_multiplier: metrics.growthMult,
+    maturity_multiplier: metrics.maturityMult,
+    chain_multiplier: metrics.chainMult,
+    implied_value_usd: metrics.implied,
+    implied_tvl_mult: round4(metrics.implied / p.tvl_usd),
+    farm_capital_usd: capital,
+    farm_hold_days: holdDays,
+    farm_gas_est: gasEst,
+    farm_steps: structuredSteps,
   }));
 
   const earlySize = board.filter((r) => !watchlistSet.has(r.slug)).length;

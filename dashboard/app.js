@@ -17,6 +17,7 @@
     dir: -1,
     selected: null,
     sandboxOpen: false,
+    copiedSlug: null,
   };
 
   var usdFmt = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
@@ -60,6 +61,7 @@
       maturity_multiplier: Math.round(maturityMult * 1e4) / 1e4,
       chain_multiplier: Math.round(chainMult * 1e4) / 1e4,
       implied_value_usd: implied,
+      implied_tvl_mult: Math.round((implied / row.tvl_usd) * 1e4) / 1e4,
     });
   }
 
@@ -69,62 +71,6 @@
     });
     list.forEach(function (r, idx) { r.rank = idx + 1; });
     return list;
-  }
-
-  // Mirrors lib/model.ts buildFarmSteps() so detail cards match board.json farm_steps.
-  function gasProfileFor(chain) {
-    var c = (chain || '').toLowerCase();
-    if (c === 'ethereum') return { setup: '$6-$14 gas', weekly: '$4-$9/wk gas' };
-    if (c === 'bitcoin') return { setup: '$3-$8 network fee', weekly: '$2-$5/wk fee' };
-    if (c.indexOf('solana') >= 0 || c.indexOf('sui') >= 0 || c.indexOf('aptos') >= 0 || c.indexOf('tron') >= 0 || c.indexOf('stellar') >= 0 || c.indexOf('ton') >= 0) {
-      return { setup: '<$0.05 gas', weekly: '<$0.05/wk gas' };
-    }
-    return { setup: '$0.10-$0.60 L2 gas', weekly: '$0.10-$0.40/wk gas' };
-  }
-  function capitalTier(tvl) {
-    if (tvl >= 1e9) return 500;
-    if (tvl >= 250e6) return 250;
-    if (tvl >= 50e6) return 150;
-    return 75;
-  }
-  function holdDays(age) {
-    if (age === null || age === undefined) return 45;
-    if (age < 90) return 75;
-    if (age < 180) return 60;
-    if (age < 365) return 45;
-    return 30;
-  }
-  function coreAction(p, cap, chain) {
-    var c = (p.category || '').toLowerCase();
-    if (c.indexOf('curator') >= 0 || c.indexOf('allocator') >= 0) return 'Deposit $' + cap + ' USDC or blue-chip collateral into ' + p.name + "'s flagship curated vault on " + chain + ' to accrue curator and underlying points.';
-    if (c.indexOf('lend') >= 0 || c.indexOf('cdp') >= 0 || c.indexOf('collateral') >= 0) return 'Supply $' + cap + ' USDC as collateral on ' + p.name + ' (' + chain + ') and borrow 25-35% against it to register active credit utilization.';
-    if (c.indexOf('dex') >= 0 || c.indexOf('yield') >= 0 || c.indexOf('leveraged') >= 0 || c.indexOf('liquidity') >= 0) return 'Provide $' + cap + ' in a correlated pair or active liquidity pool on ' + p.name + ' (' + chain + ') with moderate range width to earn fees plus points.';
-    if (c.indexOf('derivative') >= 0 || c.indexOf('perpetual') >= 0 || c.indexOf('basis') >= 0) return 'Deposit $' + cap + ' USDC margin on ' + p.name + ' (' + chain + ') and run a delta-neutral or low-leverage trade to build weekly volume.';
-    if (c.indexOf('rwa') >= 0) return 'Mint or subscribe $' + cap + ' into ' + p.name + "'s tokenized yield instrument on " + chain + ' and hold the receipt token in your farming wallet.';
-    if (c.indexOf('prediction') >= 0) return 'Fund $' + cap + ' on ' + p.name + ' (' + chain + ') and place 3-5 liquid market positions across distinct resolution dates.';
-    if (c.indexOf('staking') >= 0 || c.indexOf('restak') >= 0) return 'Stake or delegate $' + cap + ' of base collateral through ' + p.name + ' on ' + chain + ' and keep the receipt across epochs.';
-    if (c.indexOf('insurance') >= 0 || c.indexOf('payment') >= 0 || c.indexOf('card') >= 0) return 'Allocate $' + cap + ' into ' + p.name + "'s active pool or payment rail on " + chain + ' and complete at least two verifiable settlements.';
-    return 'Deposit $' + cap + ' USDC into ' + p.name + "'s core pool on " + chain + ' and retain the LP or vault receipt in the dedicated wallet.';
-  }
-  function farmPlaybook(p) {
-    var chain = (p.chains && p.chains[0]) || 'its primary chain';
-    var sec = p.chains && p.chains[1];
-    var cap = capitalTier(p.tvl_usd);
-    var hold = holdDays(p.age_days);
-    var gas = gasProfileFor(chain);
-    var gNote = p.change_7d !== null && p.change_7d >= 15
-      ? '7d TVL jumped +' + p.change_7d.toFixed(1) + '%, enter early before dilution spikes'
-      : p.change_7d !== null && p.change_7d <= -10
-        ? '7d TVL pulled back ' + p.change_7d.toFixed(1) + '%, size conservatively'
-        : 'TVL flow is steady across the recent 7d window';
-    return [
-      { phase: '1. Wallet & Gas', action: 'Create a dedicated wallet for ' + p.name + ', bridge $' + cap + ' USDC plus gas to ' + chain + ', and verify contract addresses via official docs.', cost: '$' + cap + ' + ' + gas.setup, time: '10m' },
-      { phase: '2. Deploy Position', action: coreAction(p, cap, chain), cost: gas.setup + ' + 0.1% slip', time: '15m' },
-      { phase: '3. Cadence & Chains', action: sec ? 'Run one qualifying rebalance or cross-chain interaction touching ' + sec + ' every 7-10 days.' : 'Execute one qualifying action (compound, rebalance, or governance vote) every 7-10 days.', cost: gas.weekly, time: '5m/wk' },
-      { phase: '4. Snapshot Hold', action: 'Maintain the $' + cap + ' position for at least ' + hold + ' days across multiple snapshots (' + gNote + ').', cost: '$' + cap + ' capital', time: hold + ' days' },
-      { phase: '5. Claim Hygiene', action: 'Monitor ' + p.name + "'s official TGE or points portal; never approve claims charging upfront fees.", cost: '$0 + claim gas', time: '10m' },
-      { phase: '6. Ledger & Unwind', action: 'Log entry date, chain, tx hashes, and gas spent; unwind principal cleanly after snapshot lock.', cost: gas.setup, time: '10m' },
-    ];
   }
 
   function el(tag, attrs) {
@@ -177,6 +123,16 @@
     window.history.replaceState(null, '', s ? '#' + s : window.location.pathname + window.location.search);
   }
 
+  function resetFilters() {
+    state.tab = 'all';
+    state.q = '';
+    state.category = 'all';
+    state.chain = 'all';
+    state.growth = 'all';
+    writeHash();
+    render();
+  }
+
   function filterRows(all) {
     var q = state.q.trim().toLowerCase();
     return all.filter(function (r) {
@@ -211,6 +167,87 @@
     });
   }
 
+  // Log-log scatter plot of TVL vs Implied Launch Value with Global Median reference slope.
+  function buildScatterSvg(rows) {
+    var w = 580, h = 158, padL = 46, padR = 16, padT = 12, padB = 24;
+    var plotW = w - padL - padR, plotH = h - padT - padB;
+    var minX = Math.log10(4e6), maxX = Math.log10(4e9);
+    var minY = Math.log10(5e5), maxY = Math.log10(1.5e9);
+    if (rows.length) {
+      var xs = rows.map(function (r) { return Math.log10(Math.max(1e6, r.tvl_usd)); });
+      var ys = rows.map(function (r) { return Math.log10(Math.max(1e5, r.implied_value_usd)); });
+      minX = Math.min.apply(null, xs) - 0.12;
+      maxX = Math.max.apply(null, xs) + 0.15;
+      minY = Math.min.apply(null, ys) - 0.15;
+      maxY = Math.max.apply(null, ys) + 0.18;
+    }
+    var mapX = function (v) { return padL + ((Math.log10(v) - minX) / Math.max(0.1, maxX - minX)) * plotW; };
+    var mapY = function (v) { return padT + plotH - ((Math.log10(v) - minY) / Math.max(0.1, maxY - minY)) * plotH; };
+
+    var svg = svgEl('svg', { viewBox: '0 0 ' + w + ' ' + h, role: 'img', 'aria-label': 'Log-scale TVL vs implied launch value scatter plot' });
+
+    // Subtle grid ticks
+    [1e7, 2.5e7, 5e7, 2.5e8, 1e9].forEach(function (tv) {
+      var lx = Math.log10(tv);
+      if (lx < minX || lx > maxX) return;
+      var x = mapX(tv);
+      svg.appendChild(svgEl('line', { x1: x, y1: padT, x2: x, y2: padT + plotH, stroke: '#1b2533', 'stroke-width': 1 }));
+      svg.appendChild(svgEl('text', { x: x, y: h - 6, 'text-anchor': 'middle', fill: '#8b9bb0', 'font-size': 9.5, 'font-family': 'ui-monospace, monospace' }, [document.createTextNode(fmtUsd(tv).replace(/\.00$/, '').replace(/\.0$/, ''))]));
+    });
+    [1e6, 2.5e6, 1e7, 2.5e7, 1e8, 5e8].forEach(function (iv) {
+      var ly = Math.log10(iv);
+      if (ly < minY || ly > maxY) return;
+      var y = mapY(iv);
+      svg.appendChild(svgEl('line', { x1: padL, y1: y, x2: w - padR, y2: y, stroke: '#1b2533', 'stroke-width': 1 }));
+      svg.appendChild(svgEl('text', { x: padL - 5, y: y + 3, 'text-anchor': 'end', fill: '#8b9bb0', 'font-size': 9.5, 'font-family': 'ui-monospace, monospace' }, [document.createTextNode(fmtUsd(iv).replace(/\.00$/, '').replace(/\.0$/, ''))]));
+    });
+
+    // Global median reference line (Implied = global_median_mult * TVL)
+    var refX1 = Math.pow(10, minX), refX2 = Math.pow(10, maxX);
+    var gm = DATA.global_median_mult;
+    svg.appendChild(svgEl('line', {
+      x1: mapX(refX1), y1: mapY(refX1 * gm), x2: mapX(refX2), y2: mapY(refX2 * gm),
+      stroke: '#10b981', 'stroke-width': 1, 'stroke-dasharray': '4 3', opacity: 0.55
+    }));
+
+    // Plot points (draw early first so watchlist and top leaders sit cleanly on top)
+    var ordered = rows.slice().sort(function (a, b) { return a.implied_value_usd - b.implied_value_usd; });
+    ordered.forEach(function (r) {
+      var cx = clamp(mapX(r.tvl_usd), padL + 3, w - padR - 3);
+      var cy = clamp(mapY(r.implied_value_usd), padT + 3, padT + plotH - 3);
+      var isSel = state.selected === r.slug;
+      var rad = isSel ? 5.5 : r.tier === 'watchlist' ? 4 : 3;
+      var fill = r.tier === 'watchlist' ? '#f59e0b' : '#38bdf8';
+      var dot = svgEl('circle', {
+        class: 'svg-dot', cx: cx, cy: cy, r: rad, fill: fill,
+        opacity: isSel ? 1 : 0.82,
+        stroke: isSel ? '#10b981' : '#0b0f14', 'stroke-width': isSel ? 2 : 0.8,
+        onclick: function () { state.selected = r.slug; writeHash(); render(); }
+      });
+      dot.appendChild(svgEl('title', null, [document.createTextNode('#' + r.rank + ' ' + r.name + ' · TVL ' + fmtUsd(r.tvl_usd) + ' · Implied ' + fmtUsd(r.implied_value_usd))]));
+      svg.appendChild(dot);
+    });
+
+    // Label top 3 matching rows without overlap
+    var placed = [];
+    rows.slice(0, 4).forEach(function (r) {
+      var cx = clamp(mapX(r.tvl_usd), padL + 4, w - padR - 4);
+      var cy = clamp(mapY(r.implied_value_usd), padT + 4, padT + plotH - 4);
+      var lx = cx > w - 135 ? cx - 6 : cx + 6;
+      var anchor = cx > w - 135 ? 'end' : 'start';
+      var ly = cy + 3;
+      if (placed.some(function (p) { return Math.abs(p.y - ly) < 12 && Math.abs(p.x - cx) < 90; })) return;
+      placed.push({ x: cx, y: ly });
+      svg.appendChild(svgEl('text', {
+        x: lx, y: ly, 'text-anchor': anchor, fill: '#e8eef6',
+        'font-size': 10, 'font-family': 'system-ui, sans-serif', 'pointer-events': 'none'
+      }, [document.createTextNode('#' + r.rank + ' ' + r.name.split(' ')[0])]));
+    });
+
+    return svg;
+  }
+
+  // Sector Calibration & Implied Value (clickable rows filter by category).
   function buildSectorSvg(allRows) {
     var map = {};
     allRows.forEach(function (r) {
@@ -221,44 +258,60 @@
     });
     var top = Object.keys(map).map(function (k) { return map[k]; }).sort(function (a, b) { return b.implied - a.implied; }).slice(0, 6);
     var maxV = top.length ? top[0].implied : 1;
-    var w = 560, rowH = 26, h = top.length * rowH + 6;
-    var svg = svgEl('svg', { viewBox: '0 0 ' + w + ' ' + h, role: 'img', 'aria-label': 'Top sectors by implied launch value' });
+    var w = 540, rowH = 25, h = Math.max(40, top.length * rowH + 6);
+    var svg = svgEl('svg', { viewBox: '0 0 ' + w + ' ' + h, role: 'img', 'aria-label': 'Top sectors by implied launch value and shrunk multiple' });
     top.forEach(function (item, i) {
-      var y = i * rowH + 4;
-      var barW = Math.max(8, Math.round((item.implied / maxV) * 235));
-      svg.appendChild(svgEl('text', { x: 0, y: y + 14, fill: '#e8eef6', 'font-size': 11, 'font-family': 'system-ui, sans-serif' }, [document.createTextNode(item.cat + ' (' + item.count + ')')]));
-      svg.appendChild(svgEl('rect', { x: 195, y: y + 4, width: 235, height: 11, rx: 3, fill: '#0b0f14' }));
-      svg.appendChild(svgEl('rect', { x: 195, y: y + 4, width: barW, height: 11, rx: 3, fill: i === 0 ? '#10b981' : '#38bdf8' }));
-      svg.appendChild(svgEl('text', { x: 440, y: y + 14, fill: '#8b9bb0', 'font-size': 11, 'font-family': 'ui-monospace, monospace' }, [document.createTextNode(fmtUsd(item.implied) + ' · ' + item.mult.toFixed(2) + 'x')]));
+      var y = i * rowH + 3;
+      var barW = Math.max(8, Math.round((item.implied / maxV) * 205));
+      var comp = DATA.category_comps[item.cat];
+      var compStr = comp ? comp.comp_count + 'c' : 'med';
+      var g = svgEl('g', {
+        class: 'svg-bar-row',
+        onclick: function () {
+          state.category = state.category === item.cat ? 'all' : item.cat;
+          writeHash();
+          render();
+        }
+      });
+      g.appendChild(svgEl('rect', { class: 'bar-bg', x: 0, y: y, width: w, height: rowH - 2, rx: 4, fill: 'transparent' }));
+      g.appendChild(svgEl('text', { x: 4, y: y + 14, fill: state.category === item.cat ? '#10b981' : '#e8eef6', 'font-size': 11, 'font-family': 'system-ui, sans-serif' }, [document.createTextNode(item.cat.slice(0, 26) + ' (' + item.count + ')')]));
+      g.appendChild(svgEl('rect', { x: 204, y: y + 5, width: 190, height: 10, rx: 3, fill: '#0b0f14' }));
+      g.appendChild(svgEl('rect', { x: 204, y: y + 5, width: Math.max(8, Math.round((item.implied / maxV) * 190)), height: 10, rx: 3, fill: i === 0 ? '#10b981' : '#38bdf8' }));
+      g.appendChild(svgEl('text', { x: 402, y: y + 14, fill: '#8b9bb0', 'font-size': 10.5, 'font-family': 'ui-monospace, monospace' }, [document.createTextNode(fmtUsd(item.implied) + ' · ' + item.mult.toFixed(2) + 'x (' + compStr + ')')]));
+      svg.appendChild(g);
     });
     return svg;
   }
 
-  function buildLeadersSvg(allRows) {
-    var top = allRows.slice(0, 6);
-    var maxV = top.length ? top[0].implied_value_usd : 1;
-    var w = 520, rowH = 26, h = top.length * rowH + 6;
-    var svg = svgEl('svg', { viewBox: '0 0 ' + w + ' ' + h, role: 'img', 'aria-label': 'Top 6 ranked pre-token protocols' });
-    top.forEach(function (r, i) {
-      var y = i * rowH + 4;
-      var barW = Math.max(8, Math.round((r.implied_value_usd / maxV) * 230));
-      var fill = r.tier === 'watchlist' ? '#f59e0b' : '#38bdf8';
-      svg.appendChild(svgEl('text', { x: 0, y: y + 14, fill: '#e8eef6', 'font-size': 11, 'font-family': 'system-ui, sans-serif' }, [document.createTextNode('#' + r.rank + ' ' + r.name.slice(0, 22))]));
-      svg.appendChild(svgEl('rect', { x: 185, y: y + 4, width: 230, height: 11, rx: 3, fill: '#0b0f14' }));
-      svg.appendChild(svgEl('rect', { x: 185, y: y + 4, width: barW, height: 11, rx: 3, fill: fill }));
-      svg.appendChild(svgEl('text', { x: 424, y: y + 14, fill: '#10b981', 'font-size': 11, 'font-family': 'ui-monospace, monospace' }, [document.createTextNode(fmtUsd(r.implied_value_usd))]));
+  function exportCsv(rows) {
+    var headers = ['rank', 'slug', 'name', 'tier', 'category', 'tvl_usd', 'change_7d_pct', 'age_days', 'sector_mult', 'implied_value_usd', 'implied_tvl_mult', 'farm_capital_usd', 'farm_hold_days', 'chains'];
+    var lines = [headers.join(',')];
+    rows.forEach(function (r) {
+      lines.push([
+        r.rank, r.slug, '"' + String(r.name).replace(/"/g, '""') + '"', r.tier,
+        '"' + String(r.category || 'Other').replace(/"/g, '""') + '"',
+        r.tvl_usd, r.change_7d === null ? '' : r.change_7d, r.age_days === null ? '' : r.age_days,
+        r.category_mult, r.implied_value_usd, r.implied_tvl_mult, r.farm_capital_usd, r.farm_hold_days,
+        '"' + (r.chains || []).join('; ') + '"'
+      ].join(','));
     });
-    return svg;
+    var blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = 'token-radar-' + DATA.as_of + '.csv';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 500);
   }
 
   function renderSandbox() {
-    var box = el('section', { class: 'sandbox', hidden: state.sandboxOpen ? null : 'hidden' },
+    return el('section', { class: 'sandbox', hidden: state.sandboxOpen ? null : 'hidden' },
       el('div', { class: 'card-head' },
         el('h2', { text: 'Interactive Model Sandbox (' + cfg.version + ')' }),
         el('button', {
-          type: 'button',
-          class: 'btn',
-          text: 'Reset Defaults',
+          type: 'button', class: 'btn', text: 'Reset Defaults',
           onclick: function () { cfg = Object.assign({}, DATA.model); render(); }
         })
       ),
@@ -271,17 +324,10 @@
         sliderControl('Chain Cap Bonus', 'chain_cap', 0.0, 0.36, 0.03, function (v) { return '+' + Math.round(v * 100) + '%'; })
       )
     );
-    return box;
   }
 
   function sliderControl(label, key, min, max, step, fmt) {
-    var inp = el('input', {
-      type: 'range',
-      min: String(min),
-      max: String(max),
-      step: String(step),
-      value: String(cfg[key]),
-    });
+    var inp = el('input', { type: 'range', min: String(min), max: String(max), step: String(step), value: String(cfg[key]) });
     inp.addEventListener('input', function () {
       cfg[key] = parseFloat(inp.value);
       if (key === 'maturity_floor') cfg.maturity_range = Math.max(0, 1 - cfg.maturity_floor);
@@ -297,8 +343,7 @@
     var arrow = state.sort === key ? (state.dir < 0 ? ' ↓' : ' ↑') : '';
     return el('th', { scope: 'col' },
       el('button', {
-        type: 'button',
-        text: label + arrow,
+        type: 'button', text: label + arrow,
         onclick: function () {
           if (state.sort === key) state.dir = -state.dir;
           else { state.sort = key; state.dir = key === 'name' || key === 'category' ? 1 : -1; }
@@ -313,10 +358,7 @@
       return el('div', { class: 'table-card' }, el('div', { class: 'empty' },
         el('h2', { text: 'No pre-token protocols match these filters' }),
         el('p', { text: 'Reset search, category, chain, or momentum filters to view the full board.' }),
-        el('button', {
-          type: 'button', class: 'btn active', text: 'Clear All Filters',
-          onclick: function () { state.tab = 'all'; state.q = ''; state.category = 'all'; state.chain = 'all'; state.growth = 'all'; writeHash(); render(); }
-        })
+        el('button', { type: 'button', class: 'btn active', text: 'Clear All Filters', onclick: resetFilters })
       ));
     }
     var list = sortRows(filtered);
@@ -347,9 +389,15 @@
         el('td', { class: 'num', text: r.category_mult.toFixed(2) + 'x' }),
         el('td', null, el('div', { class: 'val-bar' },
           el('div', { class: 'track', 'aria-hidden': 'true' }, el('i', { style: 'width:' + Math.max(4, Math.round((r.implied_value_usd / maxVal) * 100)) + '%' })),
-          el('b', { class: 'num pos', text: fmtUsd(r.implied_value_usd) })
+          el('div', { class: 'val-stack' },
+            el('b', { class: 'num pos', text: fmtUsd(r.implied_value_usd) }),
+            el('span', { class: 'proto-sub num', text: r.implied_tvl_mult.toFixed(2) + 'x TVL' })
+          )
         )),
-        el('td', { class: 'num', text: '$' + capitalTier(r.tvl_usd) + ' / ' + holdDays(r.age_days) + 'd' })
+        el('td', null, el('div', { class: 'val-stack' },
+          el('span', { class: 'num', text: '$' + r.farm_capital_usd + ' / ' + r.farm_hold_days + 'd' }),
+          el('span', { class: 'proto-sub num', text: r.farm_gas_est })
+        ))
       );
       tbody.appendChild(tr);
     });
@@ -413,13 +461,20 @@
     ));
   }
 
-  function renderDrawer(allRows) {
+  function renderDrawer(allRows, visibleList) {
     if (!state.selected) return [];
     var row = allRows.find(function (r) { return r.slug === state.selected; });
     if (!row) return [];
+    var navList = visibleList.length ? visibleList : allRows;
+    var navIdx = navList.findIndex(function (r) { return r.slug === row.slug; });
+    var prevRow = navIdx > 0 ? navList[navIdx - 1] : null;
+    var nextRow = navIdx >= 0 && navIdx + 1 < navList.length ? navList[navIdx + 1] : null;
+
     var comp = DATA.category_comps[row.category || 'Other'];
-    var steps = farmPlaybook(row);
+    var steps = row.farm_steps || [];
     var close = function () { state.selected = null; writeHash(); render(); };
+    var growthCapped = row.change_7d !== null && (row.change_7d > cfg.growth_cap || row.change_7d < cfg.growth_floor);
+    var formulaText = fmtUsd(row.effective_tvl_usd) + ' × ' + row.category_mult.toFixed(3) + 'x × ' + row.growth_multiplier.toFixed(3) + 'x × ' + row.maturity_multiplier.toFixed(3) + 'x × ' + row.chain_multiplier.toFixed(3) + 'x = ' + fmtUsd(row.implied_value_usd);
 
     var backdrop = el('div', { class: 'backdrop', onclick: close });
     var drawer = el('aside', { class: 'drawer', role: 'dialog', 'aria-label': row.name + ' details' },
@@ -432,28 +487,56 @@
           el('h2', { class: 'drawer-title', text: row.name }),
           el('p', { class: 'proto-sub', text: 'Slug: ' + row.slug + ' · Chains: ' + (row.chains.length ? row.chains.join(', ') : 'n/a') })
         ),
-        el('button', { type: 'button', class: 'drawer-close', text: 'Close (Esc)', onclick: close })
+        el('div', { class: 'drawer-actions' },
+          el('button', { type: 'button', class: 'btn', text: '←', title: 'Previous protocol', disabled: prevRow ? null : 'disabled', onclick: function () { if (prevRow) { state.selected = prevRow.slug; writeHash(); render(); } } }),
+          el('button', { type: 'button', class: 'btn', text: '→', title: 'Next protocol', disabled: nextRow ? null : 'disabled', onclick: function () { if (nextRow) { state.selected = nextRow.slug; writeHash(); render(); } } }),
+          el('button', { type: 'button', class: 'btn', text: 'Close (Esc)', onclick: close })
+        )
       ),
       el('div', { class: 'drawer-stats' },
-        el('div', { class: 'dstat' }, el('span', { text: 'Implied Launch Value' }), el('b', { class: 'pos', text: fmtUsd(row.implied_value_usd) })),
+        el('div', { class: 'dstat' }, el('span', { text: 'Implied Value' }), el('b', { class: 'pos', text: fmtUsd(row.implied_value_usd) })),
+        el('div', { class: 'dstat' }, el('span', { text: 'Implied / TVL' }), el('b', { text: row.implied_tvl_mult.toFixed(2) + 'x' })),
         el('div', { class: 'dstat' }, el('span', { text: 'Current TVL' }), el('b', { text: fmtUsd(row.tvl_usd) })),
         el('div', { class: 'dstat' }, el('span', { text: '7d TVL / Age' }), el('b', { text: fmtPct(row.change_7d) + ' · ' + fmtAge(row.age_days) }))
       ),
       el('div', { class: 'section-box' },
-        el('h3', { text: '5-Factor Implied Valuation Model (' + cfg.version + ')' }),
+        el('div', { class: 'section-head' },
+          el('h3', { text: '5-Factor Implied Valuation Model (' + cfg.version + ')' }),
+          el('span', { class: 'brand-sub', text: comp && comp.comp_count >= 5 ? 'High comp sample (' + comp.comp_count + ')' : 'EB shrunk to ' + DATA.global_median_mult.toFixed(2) + 'x prior' })
+        ),
+        el('div', { class: 'formula-strip', text: formulaText }),
         el('div', { class: 'eq-row' }, el('span', { text: '1. Sublinear TVL Anchor (TVL^' + cfg.tvl_exponent.toFixed(2) + ')' }), el('b', { text: fmtUsd(row.effective_tvl_usd) })),
         el('div', { class: 'eq-row' }, el('span', { text: '2. Sector Comps Multiple (EB shrunk k=' + cfg.prior_weight + ')' }), el('b', { text: row.category_mult.toFixed(4) + 'x' })),
-        el('div', { class: 'eq-row' }, el('span', { text: '3. 7-Day Momentum Factor' }), el('b', { text: row.growth_multiplier.toFixed(4) + 'x' })),
+        el('div', { class: 'eq-row' }, el('span', { text: '3. 7-Day Momentum Factor' + (growthCapped ? ' (clamped)' : '') }), el('b', { text: row.growth_multiplier.toFixed(4) + 'x' })),
         el('div', { class: 'eq-row' }, el('span', { text: '4. Tokenless Maturity Factor (' + fmtAge(row.age_days) + ')' }), el('b', { text: row.maturity_multiplier.toFixed(4) + 'x' })),
         el('div', { class: 'eq-row' }, el('span', { text: '5. Multi-Chain Breadth (' + row.chains.length + ' chains)' }), el('b', { text: row.chain_multiplier.toFixed(4) + 'x' })),
-        el('div', { class: 'eq-row' }, el('span', { text: 'Sector Benchmark Comps' }), el('b', { text: comp ? comp.comp_count + ' live (' + comp.sample_tickers.join(', ') + ') · raw ' + comp.raw_median_mult.toFixed(2) + 'x' : 'Global median ' + DATA.global_median_mult.toFixed(2) + 'x' }))
+        el('div', { class: 'eq-row' }, el('span', { text: 'Sector Live Comps' }), el('b', { text: comp ? comp.comp_count + ' live (' + comp.sample_tickers.join(', ') + ') · raw ' + comp.raw_median_mult.toFixed(2) + 'x' : 'Global median ' + DATA.global_median_mult.toFixed(2) + 'x' }))
       ),
       el('div', { class: 'section-box' },
-        el('h3', { text: 'Concrete Farm Playbook (Costed & Time-Bounded)' }),
-        el('div', { class: 'steps-list' }, steps.map(function (st) {
+        el('div', { class: 'section-head' },
+          el('h3', { text: 'Concrete Farm Playbook (Costed & Time-Bounded)' }),
+          el('button', {
+            type: 'button', class: 'btn',
+            text: state.copiedSlug === row.slug ? 'Copied!' : 'Copy Plan',
+            onclick: function () {
+              var txt = row.name + ' (#' + row.rank + ', Implied ' + fmtUsd(row.implied_value_usd) + ')\n' +
+                steps.map(function (st, i) { return (i + 1) + '. [' + st.phase + '] ' + st.action + ' (' + st.cost + ' | ' + st.time + ')'; }).join('\n');
+              if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(txt); }
+              state.copiedSlug = row.slug;
+              render();
+            }
+          })
+        ),
+        el('div', { class: 'farm-summary' },
+          el('span', { text: 'Capital: $' + row.farm_capital_usd }),
+          el('span', { text: 'Gas: ' + row.farm_gas_est }),
+          el('span', { text: 'Hold: ' + row.farm_hold_days + 'd' }),
+          el('span', { text: 'Setup: ~25m + 5m/wk' })
+        ),
+        el('div', { class: 'steps-list' }, steps.map(function (st, idx) {
           return el('div', { class: 'step-card' },
             el('div', { class: 'step-top' },
-              el('span', { class: 'step-phase', text: st.phase }),
+              el('span', { class: 'step-phase', text: (idx + 1) + '. ' + st.phase }),
               el('div', { class: 'step-meta' }, el('span', { text: st.cost }), el('span', { text: st.time }))
             ),
             el('div', { class: 'step-body', text: st.action })
@@ -467,8 +550,13 @@
   function render() {
     var allRows = scoredRows();
     var filtered = filterRows(allRows);
-    var totalPreTvl = allRows.reduce(function (a, r) { return a + r.tvl_usd; }, 0);
-    var totalImplied = allRows.reduce(function (a, r) { return a + r.implied_value_usd; }, 0);
+    var sortedFiltered = sortRows(filtered);
+    var isFiltered = state.tab === 'watchlist' || state.tab === 'early' || state.category !== 'all' || state.chain !== 'all' || state.growth !== 'all' || state.q.trim() !== '';
+
+    var kpiRows = isFiltered && state.tab !== 'live' ? sortedFiltered : allRows;
+    var kpiTvl = kpiRows.reduce(function (a, r) { return a + r.tvl_usd; }, 0);
+    var kpiImplied = kpiRows.reduce(function (a, r) { return a + r.implied_value_usd; }, 0);
+    var kpiTop = kpiRows[0] || null;
 
     var categories = Array.from(new Set(DATA.rows.map(function (r) { return r.category || 'Other'; }))).sort();
     var chainCounts = {};
@@ -498,11 +586,11 @@
     grSel.addEventListener('change', function () { state.growth = grSel.value; writeHash(); render(); });
 
     var chips = [];
-    if (state.tab !== 'all') chips.push('Tier: ' + state.tab);
-    if (state.category !== 'all') chips.push('Category: ' + state.category);
-    if (state.chain !== 'all') chips.push('Chain: ' + state.chain);
-    if (state.growth !== 'all') chips.push('7d: ' + state.growth);
-    if (state.q.trim()) chips.push('Query: "' + state.q.trim() + '"');
+    if (state.tab !== 'all') chips.push({ label: 'Tier: ' + state.tab, clear: function () { state.tab = 'all'; } });
+    if (state.category !== 'all') chips.push({ label: 'Category: ' + state.category, clear: function () { state.category = 'all'; } });
+    if (state.chain !== 'all') chips.push({ label: 'Chain: ' + state.chain, clear: function () { state.chain = 'all'; } });
+    if (state.growth !== 'all') chips.push({ label: '7d: ' + state.growth, clear: function () { state.growth = 'all'; } });
+    if (state.q.trim()) chips.push({ label: 'Query: "' + state.q.trim() + '"', clear: function () { state.q = ''; } });
 
     var activeId = document.activeElement ? document.activeElement.id : null;
     var selStart = activeId === 'search-q' && document.activeElement.selectionStart !== null ? document.activeElement.selectionStart : null;
@@ -519,49 +607,55 @@
       el('div', { class: 'top-pills' },
         el('span', { class: 'pill ok', text: 'Watchlist ' + DATA.watchlist_size + '/' + DATA.watchlist_size + ' Covered' }),
         el('span', { class: 'pill', text: DATA.live_comps_total + ' Live Comps · Global ' + DATA.global_median_mult.toFixed(2) + 'x' }),
+        el('button', { type: 'button', class: 'btn', text: 'Export CSV', onclick: function () { exportCsv(sortedFiltered); } }),
         el('button', {
           type: 'button',
           class: 'btn' + (state.sandboxOpen ? ' active' : ''),
-          text: state.sandboxOpen ? 'Hide Model Sandbox' : 'Model Sandbox',
+          text: state.sandboxOpen ? 'Hide Sandbox' : 'Model Sandbox',
           onclick: function () { state.sandboxOpen = !state.sandboxOpen; render(); }
         })
       )
     ));
 
+    var kpiCls = isFiltered && state.tab !== 'live' ? 'kpi filtered' : 'kpi';
     root.appendChild(el('section', { class: 'kpis' },
-      el('div', { class: 'kpi' },
-        el('span', { class: 'kpi-label', text: 'Pre-Token Universe' }),
-        el('b', { class: 'kpi-val', text: String(DATA.board_size) }),
+      el('div', { class: kpiCls },
+        el('span', { class: 'kpi-label', text: isFiltered && state.tab !== 'live' ? 'Matching Protocols' : 'Pre-Token Universe' }),
+        el('b', { class: 'kpi-val', text: isFiltered && state.tab !== 'live' ? kpiRows.length + ' / ' + DATA.board_size : String(DATA.board_size) }),
         el('span', { class: 'kpi-sub', text: DATA.watchlist_size + ' watchlist + ' + DATA.early_size + ' early (<$50M)' })
       ),
-      el('div', { class: 'kpi' },
-        el('span', { class: 'kpi-label', text: 'Tracked Pre-Token TVL' }),
-        el('b', { class: 'kpi-val', text: fmtUsd(totalPreTvl) }),
+      el('div', { class: kpiCls },
+        el('span', { class: 'kpi-label', text: isFiltered && state.tab !== 'live' ? 'Filtered TVL' : 'Tracked Pre-Token TVL' }),
+        el('b', { class: 'kpi-val', text: fmtUsd(kpiTvl) }),
         el('span', { class: 'kpi-sub', text: 'Clean non-wrapped/non-CEX protocols' })
       ),
-      el('div', { class: 'kpi' },
-        el('span', { class: 'kpi-label', text: 'Total Implied Launch Value' }),
-        el('b', { class: 'kpi-val pos', text: fmtUsd(totalImplied) }),
-        el('span', { class: 'kpi-sub', text: 'Model: ' + cfg.version + ' (comps-calibrated)' })
+      el('div', { class: kpiCls },
+        el('span', { class: 'kpi-label', text: isFiltered && state.tab !== 'live' ? 'Filtered Implied Value' : 'Total Implied Launch Value' }),
+        el('b', { class: 'kpi-val pos', text: fmtUsd(kpiImplied) }),
+        el('span', { class: 'kpi-sub', text: 'Avg ' + (kpiTvl > 0 ? (kpiImplied / kpiTvl).toFixed(2) : '0.00') + 'x TVL · ' + cfg.version })
       ),
-      el('div', { class: 'kpi' },
-        el('span', { class: 'kpi-label', text: 'Top Ranked Opportunity' }),
-        el('b', { class: 'kpi-val', text: allRows[0] ? allRows[0].name : 'n/a' }),
-        el('span', { class: 'kpi-sub', text: allRows[0] ? fmtUsd(allRows[0].implied_value_usd) + ' implied (' + fmtUsd(allRows[0].tvl_usd) + ' TVL)' : '' })
+      el('div', { class: kpiCls },
+        el('span', { class: 'kpi-label', text: isFiltered && state.tab !== 'live' ? 'Top Matching Pick' : 'Top Ranked Opportunity' }),
+        el('b', { class: 'kpi-val', text: kpiTop ? '#' + kpiTop.rank + ' ' + kpiTop.name : 'n/a' }),
+        el('span', { class: 'kpi-sub', text: kpiTop ? fmtUsd(kpiTop.implied_value_usd) + ' implied (' + fmtUsd(kpiTop.tvl_usd) + ' TVL)' : 'No match' })
       )
     ));
 
-    var chartRows = state.tab === 'live' ? allRows : filtered;
-    var chartLabel = chips.length && state.tab !== 'live' ? 'Filtered (' + chartRows.length + ')' : 'EB shrunk MCap/TVL';
-    var leaderTitle = chips.length && state.tab !== 'live' ? 'Top 6 Matching Protocols' : 'Top 6 Pre-Token Launch Leaders';
+    var chartRows = state.tab === 'live' ? allRows : sortedFiltered;
     root.appendChild(el('section', { class: 'charts' },
       el('div', { class: 'card' },
-        el('div', { class: 'card-head' }, el('h2', { text: 'Sector Calibration & Implied Value' }), el('span', { text: chartLabel })),
-        el('div', { class: 'svg-wrap' }, buildSectorSvg(chartRows))
+        el('div', { class: 'card-head' },
+          el('h2', { text: 'TVL vs. Implied Launch Value (Log Scale)' }),
+          el('span', { text: 'Amber: Watchlist · Blue: Early · Dashed: ' + DATA.global_median_mult.toFixed(2) + 'x' })
+        ),
+        el('div', { class: 'svg-wrap' }, buildScatterSvg(chartRows))
       ),
       el('div', { class: 'card' },
-        el('div', { class: 'card-head' }, el('h2', { text: leaderTitle }), el('span', { text: 'Watchlist vs Early' })),
-        el('div', { class: 'svg-wrap' }, buildLeadersSvg(chartRows))
+        el('div', { class: 'card-head' },
+          el('h2', { text: 'Sector Calibration & Shrunk Comps' }),
+          el('span', { text: chips.length && state.tab !== 'live' ? 'Filtered (' + chartRows.length + ') · click bar to filter' : 'Click sector bar to filter' })
+        ),
+        el('div', { class: 'svg-wrap' }, buildSectorSvg(chartRows))
       )
     ));
 
@@ -579,10 +673,15 @@
 
     root.appendChild(el('div', { class: 'filter-meta' },
       el('div', null,
-        el('span', { text: state.tab === 'live' ? 'Showing live-token reference benchmarks (strictly excluded from pre-token ranks)' : 'Showing ' + filtered.length + ' of ' + allRows.length + ' pre-token protocols · click any row for valuation math & farm playbook' }),
-        chips.length ? el('span', { style: 'margin-left:8px;' }, chips.map(function (c) { return el('span', { class: 'active-chip', text: c, style: 'margin-right:6px;' }); })) : null
+        el('span', { text: state.tab === 'live' ? 'Showing live-token reference benchmarks (strictly excluded from pre-token ranks)' : 'Showing ' + filtered.length + ' of ' + allRows.length + ' pre-token protocols · click any row or scatter dot for valuation math & farm playbook' }),
+        chips.length ? el('span', { class: 'chip-list' }, chips.map(function (c) {
+          return el('button', {
+            type: 'button', class: 'active-chip', text: c.label + ' ×',
+            onclick: function () { c.clear(); writeHash(); render(); }
+          });
+        })) : null
       ),
-      chips.length ? el('button', { type: 'button', class: 'btn', text: 'Clear Filters', onclick: function () { state.tab = 'all'; state.q = ''; state.category = 'all'; state.chain = 'all'; state.growth = 'all'; writeHash(); render(); } }) : null
+      chips.length ? el('button', { type: 'button', class: 'btn', text: 'Clear Filters', onclick: resetFilters }) : null
     ));
 
     root.appendChild(state.tab === 'live' ? renderLiveTable() : renderPreTokenTable(filtered));
@@ -592,7 +691,7 @@
       el('span', { text: 'Offline static render · zero network calls · ' + cfg.version })
     ));
 
-    renderDrawer(allRows).forEach(function (node) { root.appendChild(node); });
+    renderDrawer(allRows, sortedFiltered).forEach(function (node) { root.appendChild(node); });
 
     if (activeId === 'search-q') {
       var elQ = document.getElementById('search-q');
